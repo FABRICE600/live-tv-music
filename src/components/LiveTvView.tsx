@@ -34,7 +34,7 @@ import { fetchLiveSportsScoreboard } from '../services/footballApi';
 const QUICK_FEATURED_CHANNELS: TvChannel[] = [
   {
     id: 'RwandaTV.rw',
-    name: 'Rwanda TV (RBA)',
+    name: 'Rwanda TV Live (RBA)',
     countryCode: 'RW',
     countryName: 'Rwanda',
     countryFlag: '🇷🇼',
@@ -44,6 +44,22 @@ const QUICK_FEATURED_CHANNELS: TvChannel[] = [
     alternateUrls: ['http://197.243.19.131:1935/rtv25/rtv/chunklist.m3u8'],
     quality: '720p',
     website: 'https://www.rba.co.rw/tv',
+  },
+  {
+    id: 'MagicSportsTV.rw',
+    name: 'MagicSport TV (StarTimes · RBA)',
+    countryCode: 'RW',
+    countryName: 'Rwanda',
+    countryFlag: '🇷🇼',
+    categories: ['sports', 'general'],
+    logoUrl: 'https://i.imgur.com/Le7ZxXn.png',
+    streamUrl: 'https://5c46fa289c89f.streamlock.net/pub1live/mystream/playlist.m3u8',
+    alternateUrls: [
+      'https://5c46fa289c89f.streamlock.net/rtv25/rtv/playlist.m3u8',
+      'https://bein-xtra-bein.amagi.tv/playlist.m3u8',
+    ],
+    quality: '720p',
+    website: 'https://m.startimestv.com/',
   },
   {
     id: 'KC2.rw',
@@ -57,22 +73,6 @@ const QUICK_FEATURED_CHANNELS: TvChannel[] = [
     alternateUrls: ['http://197.243.19.131:1935/kc2/kc2/chunklist.m3u8'],
     quality: '720p',
     website: 'https://www.rba.co.rw/kc2',
-  },
-  {
-    id: 'MagicSportsTV.rw',
-    name: 'Magic Sports TV Live (RBA)',
-    countryCode: 'RW',
-    countryName: 'Rwanda',
-    countryFlag: '🇷🇼',
-    categories: ['sports', 'general'],
-    logoUrl: 'https://i.imgur.com/Le7ZxXn.png',
-    streamUrl: 'https://5c46fa289c89f.streamlock.net/rtv25/rtv/playlist.m3u8',
-    alternateUrls: [
-      'https://5c46fa289c89f.streamlock.net/pub1live/mystream/playlist.m3u8',
-      'https://bein-xtra-bein.amagi.tv/playlist.m3u8',
-    ],
-    quality: '720p',
-    website: 'https://www.rba.co.rw/',
   },
   {
     id: 'IsiboTV.rw',
@@ -1143,11 +1143,27 @@ export function LiveTvView({
                   Rwanda TV Live ({rwandaChannels.length} Channels)
                 </h2>
                 <p className="text-[11px] text-[var(--sm-text-sec)]">
-                  All Rwandan live television: RTV, Magic Sports TV Live, KC2, Isibo TV, TV1, TV10, BTN TV, Isango TV, Flash TV, B+ TV, Pacis TV, Genesis TV, Authentic TV &amp; more
+                  All Rwandan live television: Rwanda TV Live (RBA), MagicSport TV (StarTimes), KC2, Isibo TV, TV1, TV10, BTN TV, Isango TV, Flash TV, B+ TV, Pacis TV, Genesis TV, Authentic TV &amp; more
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {rwandaChannels.find((c) => c.id === 'RwandaTV.rw') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const rtv = rwandaChannels.find((c) => c.id === 'RwandaTV.rw');
+                    if (rtv) {
+                      userStoppedRef.current = false;
+                      onSelectChannel(rtv);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--sm-contrast-bg)] text-[var(--sm-contrast-text)] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+                >
+                  <Play size={11} fill="currentColor" />
+                  <span>Rwanda TV Live</span>
+                </button>
+              )}
               {rwandaChannels.find((c) => c.id === 'MagicSportsTV.rw') && (
                 <button
                   type="button"
@@ -1161,7 +1177,7 @@ export function LiveTvView({
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
                 >
                   <Play size={11} fill="currentColor" />
-                  <span>Magic Sports TV Live</span>
+                  <span>MagicSport TV (StarTimes)</span>
                 </button>
               )}
               <button
@@ -1207,7 +1223,7 @@ export function LiveTvView({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 text-[10px] font-mono text-[#15803D] dark:text-emerald-400">
                       <Radio size={9} />
-                      <span>{isSelected ? 'ON AIR' : 'LIVE'}</span>
+                      <span>{isSelected ? 'ON AIR' : 'LIVE'} · {ch.categories[0] || 'tv'}</span>
                     </div>
                     <div className="text-xs font-semibold text-[var(--sm-text)] truncate">
                       {ch.name}

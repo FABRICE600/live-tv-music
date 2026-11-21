@@ -401,7 +401,7 @@ export function RwandaMusicView({
                 Televiziyo zo mu Rwanda (Rwanda TV Live)
               </h2>
               <p className="text-xs sm:text-sm text-[var(--sm-text-sec)]">
-                Watch {rwandaTvChannels.length} live Rwandan TV channels directly in the TV Theatre — RTV, Magic Sports TV Live, KC2, Isibo TV, TV1, TV10, BTN TV, Isango TV, Flash TV, B+ TV, Pacis TV &amp; more
+                Watch {rwandaTvChannels.length} live Rwandan TV channels directly in the TV Theatre — Rwanda TV Live (RBA), MagicSport TV (StarTimes), KC2, Isibo TV, TV1, TV10, BTN TV, Isango TV, Flash TV, B+ TV, Pacis TV &amp; more
               </p>
             </div>
             {onOpenRwandaTv && (

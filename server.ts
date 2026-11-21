@@ -2351,7 +2351,7 @@ interface IptvCategoryRaw {
 const VERIFIED_FEATURED_TV: TvChannel[] = [
   {
     id: 'RwandaTV.rw',
-    name: 'Rwanda TV (RBA)',
+    name: 'Rwanda TV Live (RBA)',
     countryCode: 'RW',
     countryName: 'Rwanda',
     countryFlag: '🇷🇼',
@@ -2364,19 +2364,19 @@ const VERIFIED_FEATURED_TV: TvChannel[] = [
   },
   {
     id: 'MagicSportsTV.rw',
-    name: 'Magic Sports TV Live (RBA)',
+    name: 'MagicSport TV (StarTimes · RBA)',
     countryCode: 'RW',
     countryName: 'Rwanda',
     countryFlag: '🇷🇼',
     categories: ['sports', 'general'],
     logoUrl: 'https://i.imgur.com/Le7ZxXn.png',
-    streamUrl: 'https://5c46fa289c89f.streamlock.net/rtv25/rtv/playlist.m3u8',
+    streamUrl: 'https://5c46fa289c89f.streamlock.net/pub1live/mystream/playlist.m3u8',
     alternateUrls: [
-      'https://5c46fa289c89f.streamlock.net/pub1live/mystream/playlist.m3u8',
+      'https://5c46fa289c89f.streamlock.net/rtv25/rtv/playlist.m3u8',
       'https://bein-xtra-bein.amagi.tv/playlist.m3u8',
     ],
     quality: '720p',
-    website: 'https://www.rba.co.rw/',
+    website: 'https://m.startimestv.com/',
   },
   {
     id: 'KC2.rw',
@@ -3323,12 +3323,14 @@ async function buildTvCatalog() {
     }
   }
 
-  // Keep verified featured channels pinned at the top, then sort rest by CDN reliability + HTTPS + logo + name
-  const featuredSet = new Set(VERIFIED_FEATURED_TV.map((f) => f.id));
+  // Keep verified featured channels pinned in exact curated order, then sort rest by CDN reliability + HTTPS + logo + name
+  const featuredOrderMap = new Map(VERIFIED_FEATURED_TV.map((f, idx) => [f.id, idx]));
   resolvedChannels.sort((a, b) => {
-    const aFeat = featuredSet.has(a.id) ? 1 : 0;
-    const bFeat = featuredSet.has(b.id) ? 1 : 0;
-    if (aFeat !== bFeat) return bFeat - aFeat;
+    const aIdx = featuredOrderMap.get(a.id);
+    const bIdx = featuredOrderMap.get(b.id);
+    if (aIdx !== undefined && bIdx !== undefined) return aIdx - bIdx;
+    if (aIdx !== undefined) return -1;
+    if (bIdx !== undefined) return 1;
     const aScore =
       scoreStreamHost(a.streamUrl) +
       (a.logoUrl ? 4 : 0) +
@@ -3623,12 +3625,12 @@ const EPG_TEMPLATES: Record<string, EpgSlotTemplate[]> = {
     { title: 'Umuziki Nyarwanda Showcase', category: 'Culture', description: 'Live cultural performances, traditional Inanga & contemporary Kigali music sessions.', durationMin: 60 },
   ],
   'MagicSportsTV.rw': [
-    { title: 'Magic Sports Live: Matchday Studio', category: 'Sports', description: 'Live RBA sports broadcast desk covering Rwanda Premier League, BAL basketball, and global football.', durationMin: 90 },
-    { title: 'Rwanda Premier League Matchweek Live', category: 'Football', description: 'APR FC, Rayon Sports, Police FC & Kiyovu Sports action with tactical analysis.', durationMin: 90 },
+    { title: 'MagicSport TV Live (StarTimes): Matchday Studio', category: 'Sports', description: 'Cooperative RBA & StarTimes sports channel featuring Primus Premier League, BAL basketball, and global football.', durationMin: 90 },
+    { title: 'Primus National League Matchweek Live', category: 'Football', description: 'APR FC, Rayon Sports, Police FC & Kiyovu Sports coverage on StarTimes.', durationMin: 90 },
     { title: 'BAL & BK Arena Basketball Hour', category: 'Basketball', description: 'Basketball Africa League highlights, Rwanda Energy Group & Patriots BBC features.', durationMin: 60 },
     { title: 'Amavubi & CAF Champions Desk', category: 'Football', description: 'African continental qualifiers, player interviews, and live scoreboard tracking.', durationMin: 60 },
     { title: 'Tour du Rwanda Cycling Chronicles', category: 'Cycling', description: 'Stage recaps from Kigali hills, Rubavu climbs, and Team Rwanda rider profiles.', durationMin: 60 },
-    { title: 'European Football & Late Highlights', category: 'Sports', description: 'Premier League, UEFA Champions League, and global matchday wrap-up.', durationMin: 60 },
+    { title: 'Boxing & European Football Highlights', category: 'Sports', description: 'Live StarTimes combat sports highlights and international football wrap-up.', durationMin: 60 },
   ],
   'KC2.rw': [
     { title: 'KC2 Urban Beats & Kigali Top 20', category: 'Music', description: 'Non-stop Rwandan Afrobeats, Gakondo fusion, and East African chart videos.', durationMin: 60 },
@@ -3975,13 +3977,22 @@ app.get('/api/tv/channels', async (req: Request, res: Response) => {
       );
     }
     if (q) {
-      filtered = filtered.filter(
-        (ch) =>
-          ch.name.toLowerCase().includes(q) ||
+      const normalizedQ = q.replace(/\bsports\b/g, 'sport').replace(/starttime/g, 'startimes');
+      const compactQ = normalizedQ.replace(/\s+/g, '');
+      filtered = filtered.filter((ch) => {
+        const nameLow = ch.name.toLowerCase();
+        const nameNorm = nameLow.replace(/\bsports\b/g, 'sport');
+        const nameCompact = nameNorm.replace(/\s+/g, '');
+        return (
+          nameLow.includes(q) ||
+          nameNorm.includes(normalizedQ) ||
+          nameCompact.includes(compactQ) ||
           ch.countryName.toLowerCase().includes(q) ||
           ch.countryCode.toLowerCase().includes(q) ||
-          ch.categories.some((cat) => cat.toLowerCase().includes(q)),
-      );
+          (ch.website ? ch.website.toLowerCase().includes(normalizedQ) : false) ||
+          ch.categories.some((cat) => cat.toLowerCase().includes(q) || cat.toLowerCase().includes(normalizedQ))
+        );
+      });
     }
 
     if (!verifiedOnly) {
