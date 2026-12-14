@@ -21,18 +21,21 @@ import {
   LogIn,
   LogOut,
   AlertTriangle,
+  Plus,
 } from 'lucide-react';
 import {
   collection,
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
 import { useAuth } from './contexts/AuthContext';
-import { db } from './lib/firebase';
+import { db, handleFirestoreError, OperationType } from './lib/firebase';
 import type {
   AccentMode,
   AppView,
@@ -78,9 +81,11 @@ import {
   StoresView,
   HistoryView,
   LikedView,
+  AddedMusicView,
   PlaylistsView,
   CustomPlaylistView,
 } from './components/CatalogViews';
+import { AddMusicModal } from './components/AddMusicModal';
 import {
   StoreLinksModal,
   SpotifyEmbedModal,
@@ -233,6 +238,13 @@ export default function App() {
   const [userPlaylists, setUserPlaylists] = useState<UserPlaylist[]>(() =>
     loadJsonStorage<UserPlaylist[]>('soundmark_playlists', []),
   );
+  const [customTracks, setCustomTracks] = useState<MusicTrack[]>(() =>
+    loadJsonStorage<MusicTrack[]>('soundmark_custom_tracks', []).filter(
+      (t) => t && typeof t.audioUrl === 'string' && !t.audioUrl.startsWith('blob:'),
+    ),
+  );
+  const [addMusicOpen, setAddMusicOpen] = useState(false);
+  const [addMusicPlaylistId, setAddMusicPlaylistId] = useState<string | null>(null);
   const [history, setHistory] = useState<PlayHistoryEntry[]>(() =>
     loadJsonStorage<PlayHistoryEntry[]>('soundmark_history', []),
   );
@@ -453,6 +465,10 @@ export default function App() {
     localStorage.setItem('soundmark_playlists', JSON.stringify(userPlaylists));
   }, [userPlaylists]);
   useEffect(() => {
+    const persistable = customTracks.filter((t) => !t.audioUrl.startsWith('blob:'));
+    localStorage.setItem('soundmark_custom_tracks', JSON.stringify(persistable));
+  }, [customTracks]);
+  useEffect(() => {
     localStorage.setItem('soundmark_history', JSON.stringify(history));
   }, [history]);
   useEffect(() => {
@@ -530,9 +546,75 @@ export default function App() {
       () => {},
     );
 
+    const customTracksPath = `users/${user.uid}/customTracks`;
+    const customTracksQuery = query(collection(db, 'users', user.uid, 'customTracks'), limit(100));
+    const unsubCustom = onSnapshot(
+      customTracksQuery,
+      (snap) => {
+        const remoteTracks: MusicTrack[] = [];
+        snap.forEach((docSnap) => {
+          const d = docSnap.data() as {
+            title?: string;
+            artist?: string;
+            album?: string;
+            genre?: string;
+            country?: string;
+            durationSec?: number;
+            audioUrl?: string;
+            coverUrl?: string;
+            youtubeVideoId?: string;
+            spotifyEmbedUrl?: string;
+            sourceLabel?: string;
+            license?: string;
+          };
+          if (d?.title && d?.audioUrl) {
+            remoteTracks.push({
+              id: docSnap.id,
+              title: d.title,
+              artist: d.artist || 'Independent Artist',
+              album: d.album,
+              genre: d.genre || 'Music',
+              country: d.country || 'Global',
+              durationSec: Number.isFinite(d.durationSec) ? Number(d.durationSec) : 200,
+              audioUrl: d.audioUrl,
+              coverUrl: d.coverUrl || '/src/assets/images/cover_electronic_sessions_1794641732983.jpg',
+              youtubeVideoId: d.youtubeVideoId,
+              isVideo: Boolean(d.youtubeVideoId),
+              spotifyEmbedUrl: d.spotifyEmbedUrl,
+              sourceLabel: d.sourceLabel || 'Custom Track',
+              license: d.license || 'User Added',
+              isPreview: false,
+              storeLinks: [],
+            });
+          }
+        });
+        if (remoteTracks.length > 0) {
+          setCustomTracks((prev) => {
+            const map = new Map<string, MusicTrack>();
+            for (const t of prev) map.set(t.id, t);
+            for (const t of remoteTracks) map.set(t.id, t);
+            return Array.from(map.values());
+          });
+          setTrackCache((prev) => {
+            const next = { ...prev };
+            for (const t of remoteTracks) next[t.id] = t;
+            return next;
+          });
+        }
+      },
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, customTracksPath);
+        } catch {
+          // Structured error logged by handleFirestoreError
+        }
+      },
+    );
+
     return () => {
       unsubLib();
       unsubPls();
+      unsubCustom();
     };
   }, [isAuthReady, user?.uid, user?.emailVerified]);
 
@@ -1345,6 +1427,118 @@ export default function App() {
     [activeView, user?.uid, user?.emailVerified],
   );
 
+  const openAddMusicModal = useCallback((playlistId?: string) => {
+    setAddMusicPlaylistId(playlistId || null);
+    setAddMusicOpen(true);
+  }, []);
+
+  const handleAddCustomTrack = useCallback(
+    (track: MusicTrack, options?: { playlistId?: string; playNow?: boolean }) => {
+      const safeId = (track.id || `custom-${Date.now()}`)
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 120);
+      const normalizedTrack: MusicTrack = {
+        ...track,
+        id: safeId,
+        isPreview: false,
+      };
+      cacheTracks([normalizedTrack]);
+      setCustomTracks((prev) => [
+        normalizedTrack,
+        ...prev.filter((t) => t.id !== normalizedTrack.id),
+      ]);
+
+      if (options?.playlistId) {
+        handleAddToPlaylist(options.playlistId, normalizedTrack);
+      }
+
+      if (options?.playNow) {
+        handlePlayTrack(normalizedTrack, [
+          normalizedTrack,
+          ...customTracks.filter((t) => t.id !== normalizedTrack.id),
+        ]);
+      }
+
+      if (user?.emailVerified && !normalizedTrack.audioUrl.startsWith('blob:')) {
+        const docPath = `users/${user.uid}/customTracks/${safeId}`;
+        void (async () => {
+          try {
+            const userSnap = await getDoc(doc(db, 'users', user.uid));
+            if (!userSnap.exists()) return;
+            await setDoc(doc(db, 'users', user.uid, 'customTracks', safeId), {
+              ownerUid: user.uid,
+              title: normalizedTrack.title.slice(0, 160),
+              artist: normalizedTrack.artist.slice(0, 120),
+              ...(normalizedTrack.album ? { album: normalizedTrack.album.slice(0, 120) } : {}),
+              genre: (normalizedTrack.genre || 'Music').slice(0, 60),
+              country: (normalizedTrack.country || 'Global').slice(0, 60),
+              durationSec: Math.max(
+                0,
+                Math.min(86400, Math.round(normalizedTrack.durationSec || 0)),
+              ),
+              audioUrl: normalizedTrack.audioUrl.slice(0, 1000),
+              ...(normalizedTrack.coverUrl
+                ? { coverUrl: normalizedTrack.coverUrl.slice(0, 1000) }
+                : {}),
+              ...(normalizedTrack.youtubeVideoId
+                ? { youtubeVideoId: normalizedTrack.youtubeVideoId.slice(0, 32) }
+                : {}),
+              ...(normalizedTrack.spotifyEmbedUrl
+                ? { spotifyEmbedUrl: normalizedTrack.spotifyEmbedUrl.slice(0, 500) }
+                : {}),
+              sourceLabel: (normalizedTrack.sourceLabel || 'Custom Track').slice(0, 60),
+              license: (normalizedTrack.license || 'User Added').slice(0, 120),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } catch (err) {
+            try {
+              handleFirestoreError(err, OperationType.WRITE, docPath);
+            } catch {
+              // Structured error logged by handleFirestoreError
+            }
+          }
+        })();
+      }
+    },
+    [
+      cacheTracks,
+      customTracks,
+      handleAddToPlaylist,
+      handlePlayTrack,
+      user?.uid,
+      user?.emailVerified,
+    ],
+  );
+
+  const handleRemoveCustomTrack = useCallback(
+    (trackId: string) => {
+      setCustomTracks((prev) => {
+        const found = prev.find((t) => t.id === trackId);
+        if (found?.audioUrl.startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(found.audioUrl);
+          } catch {
+            // ignore
+          }
+        }
+        return prev.filter((t) => t.id !== trackId);
+      });
+      if (user?.emailVerified) {
+        const safeId = trackId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+        const docPath = `users/${user.uid}/customTracks/${safeId}`;
+        void deleteDoc(doc(db, 'users', user.uid, 'customTracks', safeId)).catch((err) => {
+          try {
+            handleFirestoreError(err, OperationType.DELETE, docPath);
+          } catch {
+            // Structured error logged by handleFirestoreError
+          }
+        });
+      }
+    },
+    [user?.uid, user?.emailVerified],
+  );
+
   const handleSelectArtist = useCallback(
     (artistId: string, artistName?: string) => {
       if (activeView.type !== 'artist_profile') setPreviousView(activeView);
@@ -1754,8 +1948,10 @@ export default function App() {
           onNavigate={handleNavigateView}
           userPlaylists={userPlaylists}
           likedCount={likedTracks.length}
+          addedCount={customTracks.length}
           historyCount={history.length}
           onCreatePlaylist={handleCreatePlaylist}
+          onOpenAddMusic={() => openAddMusicModal()}
           surfaceMode={surfaceMode}
           accentMode={accentMode}
           onChangeSurface={setSurfaceMode}
@@ -2041,6 +2237,15 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => openAddMusicModal()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold whitespace-nowrap shrink-0 hover:opacity-90"
+              >
+                <Plus size={13} />
+                <span className="hidden sm:inline">Add Music</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveView({ type: 'listening_room' })}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--sm-contrast-bg)] text-[var(--sm-contrast-text)] text-xs font-medium whitespace-nowrap shrink-0 hover:opacity-90"
               >
@@ -2113,6 +2318,7 @@ export default function App() {
                   onWatchTvChannel={handleWatchTvFromDiscover}
                   onWatchMatchTv={handleWatchMatchTvFromDiscover}
                   onWatchVideo={handleWatchVideoTrack}
+                  onOpenAddMusic={() => openAddMusicModal()}
                 />
               )}
 
@@ -2191,6 +2397,7 @@ export default function App() {
                   onWatchVideo={handleWatchVideoTrack}
                   resolvingVideoTrackId={resolvingVideoTrackId}
                   onCacheTracks={cacheTracks}
+                  onOpenAddMusic={() => openAddMusicModal()}
                 />
               )}
 
@@ -2412,6 +2619,30 @@ export default function App() {
                 />
               )}
 
+              {activeView.type === 'added_music' && (
+                <AddedMusicView
+                  tracks={customTracks}
+                  currentTrackId={currentTrack?.id ?? null}
+                  isPlaying={isPlaying}
+                  likedTrackIds={likedIdSet}
+                  userPlaylists={userPlaylists}
+                  onPlayTrack={handlePlayTrack}
+                  onPlayAll={handlePlayAll}
+                  onTogglePlayPause={handleTogglePlayPause}
+                  onToggleLike={handleToggleLike}
+                  onAddToPlaylist={handleAddToPlaylist}
+                  onAddToQueue={handleAddToQueue}
+                  onOpenStoreModal={setStoreModalTrack}
+                  onOpenLyrics={setLyricsModalTrack}
+                  onOpenSpotifyEmbed={handleOpenSpotifyEmbed}
+                  onSelectArtist={handleSelectArtist}
+                  onWatchVideo={handleWatchVideoTrack}
+                  resolvingVideoTrackId={resolvingVideoTrackId}
+                  onOpenAddMusic={() => openAddMusicModal()}
+                  onRemoveTrack={handleRemoveCustomTrack}
+                />
+              )}
+
               {activeView.type === 'playlists' && (
                 <PlaylistsView
                   playlists={userPlaylists}
@@ -2420,6 +2651,7 @@ export default function App() {
                   onOpenPlaylist={(id) => setActiveView({ type: 'custom_playlist', playlistId: id })}
                   onDeletePlaylist={handleDeletePlaylist}
                   onPlayAll={handlePlayAll}
+                  onOpenAddMusic={() => openAddMusicModal()}
                 />
               )}
 
@@ -2437,6 +2669,7 @@ export default function App() {
                         }
                         onDeletePlaylist={handleDeletePlaylist}
                         onPlayAll={handlePlayAll}
+                        onOpenAddMusic={() => openAddMusicModal()}
                       />
                     );
                   }
@@ -2465,6 +2698,7 @@ export default function App() {
                       resolvingVideoTrackId={resolvingVideoTrackId}
                       onRemoveTrack={handleRemoveFromPlaylist}
                       onDeletePlaylist={handleDeletePlaylist}
+                      onOpenAddMusic={(playlistId) => openAddMusicModal(playlistId)}
                     />
                   );
                 })()}
@@ -2478,6 +2712,15 @@ export default function App() {
       <SpotifyEmbedModal target={spotifyTarget} onClose={() => setSpotifyTarget(null)} />
       <LyricsModal track={lyricsModalTrack} onClose={() => setLyricsModalTrack(null)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <AddMusicModal
+        open={addMusicOpen}
+        onClose={() => setAddMusicOpen(false)}
+        userPlaylists={userPlaylists}
+        defaultPlaylistId={addMusicPlaylistId}
+        addedTrackIds={new Set(customTracks.map((t) => t.id))}
+        onAddTrack={handleAddCustomTrack}
+        onCreatePlaylist={handleCreatePlaylist}
+      />
       <QueueDrawer
         open={queueOpen}
         onClose={() => setQueueOpen(false)}

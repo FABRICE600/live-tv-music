@@ -19,6 +19,7 @@ import {
   MapPin,
   Box,
   Gamepad2,
+  Plus,
 } from 'lucide-react';
 import type {
   AppView,
@@ -53,6 +54,7 @@ interface HomeViewProps {
   onWatchTvChannel: (channel: TvChannel) => void;
   onWatchMatchTv: (channel?: TvChannel) => void;
   onWatchVideo: (track: MusicTrack, context?: MusicTrack[]) => void;
+  onOpenAddMusic?: () => void;
 }
 
 function getGreetingLabel(): string {
@@ -90,6 +92,7 @@ export function HomeView({
   onWatchTvChannel,
   onWatchMatchTv,
   onWatchVideo,
+  onOpenAddMusic,
 }: HomeViewProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [tvChannels, setTvChannels] = useState<TvChannel[]>([]);
@@ -485,6 +488,16 @@ export function HomeView({
           </div>
 
           <div className="flex items-center gap-4 text-xs font-medium text-[var(--sm-text-sec)]">
+            {onOpenAddMusic && (
+              <button
+                type="button"
+                onClick={onOpenAddMusic}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--sm-border)] bg-[var(--sm-surface)] text-[var(--sm-text)] hover:border-[var(--sm-accent)] whitespace-nowrap shrink-0"
+              >
+                <Plus size={12} />
+                <span>Add Music</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate({ type: 'rwanda' })}

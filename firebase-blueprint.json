@@ -64,6 +64,41 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerUid", "playerName", "score", "maxCombo", "accuracy", "difficulty", "createdAt"]
+    },
+    "UserCustomTrack": {
+      "title": "User Added Music Track",
+      "description": "Custom or imported remote music track saved in an authenticated listener's personal Soundmark library.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "artist": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "album": { "type": "string", "maxLength": 120 },
+        "genre": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "country": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "durationSec": { "type": "integer" },
+        "audioUrl": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "coverUrl": { "type": "string", "maxLength": 1000 },
+        "youtubeVideoId": { "type": "string", "maxLength": 32 },
+        "spotifyEmbedUrl": { "type": "string", "maxLength": 500 },
+        "sourceLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "license": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "title",
+        "artist",
+        "genre",
+        "country",
+        "durationSec",
+        "audioUrl",
+        "sourceLabel",
+        "license",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -82,6 +117,10 @@
     "/users/{userId}/playlists/{playlistId}": {
       "schema": { "$ref": "#/entities/UserPlaylistDoc" },
       "description": "Owner-only user-created music playlists."
+    },
+    "/users/{userId}/customTracks/{trackId}": {
+      "schema": { "$ref": "#/entities/UserCustomTrack" },
+      "description": "Owner-only custom and imported remote tracks added by the listener."
     },
     "/stageScores/{scoreId}": {
       "schema": { "$ref": "#/entities/CommunityStageScore" },

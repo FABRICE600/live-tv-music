@@ -242,6 +242,7 @@ export type AppView =
   | { type: 'stores' }
   | { type: 'history' }
   | { type: 'liked' }
+  | { type: 'added_music' }
   | { type: 'playlists' }
   | { type: 'custom_playlist'; playlistId: string };
 

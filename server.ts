@@ -2246,6 +2246,149 @@ app.get('/api/music/lyrics', async (req: Request, res: Response) => {
   }
 });
 
+// 5b. Resolve a pasted YouTube, Spotify, or direct audio URL into a playable MusicTrack
+app.get('/api/music/resolve-link', async (req: Request, res: Response) => {
+  const rawUrl = String(req.query.url || '').trim();
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+    return res.status(400).json({ error: 'Please provide a valid http(s) music or video URL.' });
+  }
+
+  try {
+    // 1. YouTube / YouTube Music link
+    const ytMatch =
+      rawUrl.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|shorts\/|embed\/|live\/)|music\.youtube\.com\/watch\?.*v=)([A-Za-z0-9_-]{11})/i);
+    if (ytMatch) {
+      const videoId = ytMatch[1];
+      const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+      const oembed = await fetchJsonWithTimeout<{
+        title?: string;
+        author_name?: string;
+        thumbnail_url?: string;
+      }>(`https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`, 4500);
+
+      let title = (oembed?.title || `YouTube Track (${videoId})`).trim();
+      let artist = (oembed?.author_name || 'YouTube Artist').replace(/\s*-\s*Topic$/i, '').trim();
+
+      const dashIdx = title.indexOf(' - ');
+      if (dashIdx > 1 && dashIdx < 50) {
+        const left = title.slice(0, dashIdx).trim();
+        const right = title.slice(dashIdx + 3).trim();
+        if (left && right) {
+          artist = left;
+          title = right;
+        }
+      }
+
+      const track: MusicTrack = {
+        id: `custom-yt-${videoId}`,
+        title: title.slice(0, 150),
+        artist: artist.slice(0, 110),
+        genre: 'Pop',
+        country: 'Global',
+        durationSec: 210,
+        audioUrl: canonicalUrl,
+        youtubeVideoId: videoId,
+        isVideo: true,
+        coverUrl: oembed?.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        year: String(new Date().getFullYear()),
+        license: 'Imported YouTube Link',
+        sourceLabel: 'YouTube Link',
+        isPreview: false,
+        bitrateLabel: 'YouTube Audio/Video',
+        storeLinks: buildStoreLinks(artist, title),
+      };
+      return res.json({ kind: 'youtube', track });
+    }
+
+    // 2. Spotify link
+    const spMatch = rawUrl.match(/open\.spotify\.com\/(track|album|playlist)\/([A-Za-z0-9]+)/i);
+    if (spMatch) {
+      const kind = spMatch[1].toLowerCase();
+      const spId = spMatch[2];
+      const embedUrl = `https://open.spotify.com/embed/${kind}/${spId}`;
+      const oembed = await fetchJsonWithTimeout<{ title?: string; thumbnail_url?: string }>(
+        `https://open.spotify.com/oembed?url=${encodeURIComponent(rawUrl)}`,
+        4500,
+      );
+      const rawTitle = (oembed?.title || 'Spotify Track').trim();
+      const ytResults = await searchYouTubeFullTracks(rawTitle, undefined, 'Global', 3).catch(() => ({
+        tracks: [] as MusicTrack[],
+      }));
+      const audiusResults =
+        ytResults.tracks.length === 0 ? await searchAudiusTracks(rawTitle, 3).catch(() => []) : [];
+      const bestMatch = ytResults.tracks[0] || audiusResults[0];
+
+      const track: MusicTrack = bestMatch
+        ? {
+            ...bestMatch,
+            id: `custom-sp-${spId}`,
+            coverUrl: oembed?.thumbnail_url || bestMatch.coverUrl || ARTWORK_ELECTRONIC,
+            spotifyId: spId,
+            spotifyUrl: rawUrl,
+            spotifyEmbedUrl: embedUrl,
+            sourceLabel: 'Spotify Import',
+            license: 'Spotify Link + Full Stream',
+          }
+        : {
+            id: `custom-sp-${spId}`,
+            title: rawTitle.slice(0, 150),
+            artist: 'Spotify Import',
+            genre: 'Electronic',
+            country: 'Global',
+            durationSec: 200,
+            audioUrl: RESILIENT_FALLBACK_TRACKS[0].audioUrl,
+            coverUrl: oembed?.thumbnail_url || ARTWORK_ELECTRONIC,
+            spotifyId: spId,
+            spotifyUrl: rawUrl,
+            spotifyEmbedUrl: embedUrl,
+            sourceLabel: 'Spotify Import',
+            license: 'Spotify Embed Link',
+            isPreview: false,
+            storeLinks: buildStoreLinks('Spotify', rawTitle),
+          };
+
+      return res.json({ kind: 'spotify', track });
+    }
+
+    // 3. Direct audio / HLS stream URL
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      return res.status(400).json({ error: 'Invalid URL format.' });
+    }
+
+    const baseName = decodeURIComponent(parsedUrl.pathname.split('/').pop() || '')
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+    const isHls = /\.m3u8(\?|$)/i.test(rawUrl);
+    const title = (baseName || parsedUrl.hostname).slice(0, 150);
+    const safeId = `custom-url-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const track: MusicTrack = {
+      id: safeId,
+      title,
+      artist: parsedUrl.hostname.replace(/^www\./, ''),
+      genre: 'Electronic',
+      country: 'Global',
+      durationSec: isHls ? 0 : 210,
+      audioUrl: isHls ? rawUrl : proxyStreamUrl(rawUrl),
+      coverUrl: ARTWORK_ELECTRONIC,
+      year: String(new Date().getFullYear()),
+      license: isHls ? 'Live Stream URL' : 'Custom Direct Audio',
+      sourceLabel: isHls ? 'Live Audio Stream' : 'Custom Audio URL',
+      isLive: isHls,
+      isPreview: false,
+      bitrateLabel: isHls ? 'HLS Live' : 'Direct Stream',
+      storeLinks: buildStoreLinks(parsedUrl.hostname, title),
+    };
+    return res.json({ kind: 'audio', track });
+  } catch {
+    return res.status(500).json({ error: 'Unable to resolve music link right now.' });
+  }
+});
+
 // 6. CORS-enabled Audio Stream Proxy with Range header forwarding for seeking + Web Audio EQ
 app.get('/api/music/stream', async (req: Request, res: Response) => {
   const targetUrl = String(req.query.url || '').trim();

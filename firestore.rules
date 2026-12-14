@@ -93,6 +93,72 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserCustomTrack(data, userId) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'title',
+          'artist',
+          'genre',
+          'country',
+          'durationSec',
+          'audioUrl',
+          'sourceLabel',
+          'license',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'title',
+          'artist',
+          'album',
+          'genre',
+          'country',
+          'durationSec',
+          'audioUrl',
+          'coverUrl',
+          'youtubeVideoId',
+          'spotifyEmbedUrl',
+          'sourceLabel',
+          'license',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.artist is string
+        && data.artist.size() >= 1
+        && data.artist.size() <= 120
+        && (!('album' in data) || (data.album is string && data.album.size() <= 120))
+        && data.genre is string
+        && data.genre.size() >= 1
+        && data.genre.size() <= 60
+        && data.country is string
+        && data.country.size() >= 1
+        && data.country.size() <= 60
+        && data.durationSec is int
+        && data.durationSec >= 0
+        && data.durationSec <= 86400
+        && data.audioUrl is string
+        && data.audioUrl.size() >= 1
+        && data.audioUrl.size() <= 1000
+        && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 1000))
+        && (!('youtubeVideoId' in data) || (data.youtubeVideoId is string && data.youtubeVideoId.size() <= 32))
+        && (!('spotifyEmbedUrl' in data) || (data.spotifyEmbedUrl is string && data.spotifyEmbedUrl.size() <= 500))
+        && data.sourceLabel is string
+        && data.sourceLabel.size() >= 1
+        && data.sourceLabel.size() <= 60
+        && data.license is string
+        && data.license.size() >= 1
+        && data.license.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidStageScore(data) {
       return data.keys().hasAll(['ownerUid', 'playerName', 'score', 'maxCombo', 'accuracy', 'difficulty', 'createdAt'])
         && data.keys().hasOnly(['ownerUid', 'playerName', 'score', 'maxCombo', 'accuracy', 'difficulty', 'createdAt'])
@@ -187,9 +253,44 @@ service cloud.firestore {
           && parentUserExists(userId);
         allow delete: if isOwnerPath(userId) && isValidId(playlistId);
       }
+
+      // 7. Owner-only User Custom Added Music Tracks
+      match /customTracks/{trackId} {
+        allow get: if isOwnerPath(userId) && isValidId(trackId);
+        allow list: if isOwnerPath(userId) && existing().ownerUid == request.auth.uid;
+        allow create: if isOwnerPath(userId)
+          && isValidId(trackId)
+          && isValidUserCustomTrack(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isOwnerPath(userId)
+          && isValidId(trackId)
+          && isValidUserCustomTrack(incoming(), userId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'artist',
+            'album',
+            'genre',
+            'country',
+            'durationSec',
+            'audioUrl',
+            'coverUrl',
+            'youtubeVideoId',
+            'spotifyEmbedUrl',
+            'sourceLabel',
+            'license',
+            'updatedAt'
+          ])
+          && parentUserExists(userId);
+        allow delete: if isOwnerPath(userId) && isValidId(trackId);
+      }
     }
 
-    // 7. 3D Stage Game Leaderboard (immutable entries)
+    // 8. 3D Stage Game Leaderboard (immutable entries)
     match /stageScores/{scoreId} {
       allow get: if isSignedIn() && isValidId(scoreId);
       allow list: if isSignedIn();

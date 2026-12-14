@@ -106,6 +106,7 @@ interface BrowseViewProps {
   onWatchVideo?: (track: MusicTrack, contextTracks?: MusicTrack[]) => void;
   resolvingVideoTrackId?: string | null;
   onCacheTracks: (tracks: MusicTrack[]) => void;
+  onOpenAddMusic?: () => void;
 }
 
 export function BrowseView({
@@ -130,6 +131,7 @@ export function BrowseView({
   onWatchVideo,
   resolvingVideoTrackId,
   onCacheTracks,
+  onOpenAddMusic,
 }: BrowseViewProps) {
   const [query, setQuery] = useState(initialQuery);
   const [genre, setGenre] = useState(initialGenre || 'All Genres');
@@ -197,16 +199,28 @@ export function BrowseView({
             Query full-length Audius masters, live international radio, open archives, or resolve Spotify links
           </p>
         </div>
-        {tracks.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onPlayAll(tracks)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
-          >
-            <Play size={14} fill="currentColor" />
-            <span>Play Results ({tracks.length})</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenAddMusic && (
+            <button
+              type="button"
+              onClick={onOpenAddMusic}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[var(--sm-border)] bg-[var(--sm-surface)] text-xs font-semibold text-[var(--sm-text)] hover:border-[var(--sm-accent)] whitespace-nowrap"
+            >
+              <Plus size={14} />
+              <span>Add Music</span>
+            </button>
+          )}
+          {tracks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onPlayAll(tracks)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              <Play size={14} fill="currentColor" />
+              <span>Play Results ({tracks.length})</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Search & Country Bar */}
@@ -928,6 +942,59 @@ export function LikedView(props: LikedViewProps) {
   );
 }
 
+/* 6b. User Added Music View */
+interface AddedMusicViewProps extends LikedViewProps {
+  onOpenAddMusic: () => void;
+  onRemoveTrack: (trackId: string) => void;
+}
+
+export function AddedMusicView({
+  onOpenAddMusic,
+  onRemoveTrack,
+  ...props
+}: AddedMusicViewProps) {
+  return (
+    <div className="space-y-6 pb-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--sm-border)] pb-5">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[var(--sm-text)]">
+            Added Music
+          </h1>
+          <p className="text-xs sm:text-sm text-[var(--sm-text-sec)]">
+            {props.tracks.length} songs imported from search, links, or audio files
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenAddMusic}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-[var(--sm-border)] bg-[var(--sm-surface)] text-xs font-semibold text-[var(--sm-text)] hover:border-[var(--sm-accent)]"
+          >
+            <Plus size={14} />
+            <span>Add Music</span>
+          </button>
+          {props.tracks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => props.onPlayAll(props.tracks)}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold hover:opacity-90"
+            >
+              <Play size={14} fill="currentColor" />
+              <span>Play All Added</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <TrackTable
+        {...props}
+        onRemoveFromPlaylist={onRemoveTrack}
+        emptyMessage="No custom or imported songs yet. Click Add Music to search, paste a link, or upload audio files."
+      />
+    </div>
+  );
+}
+
 /* 7. Playlists Overview & Custom Playlist Detail */
 interface PlaylistsViewProps {
   playlists: UserPlaylist[];
@@ -936,6 +1003,7 @@ interface PlaylistsViewProps {
   onOpenPlaylist: (playlistId: string) => void;
   onDeletePlaylist: (playlistId: string) => void;
   onPlayAll: (tracks: MusicTrack[]) => void;
+  onOpenAddMusic?: () => void;
 }
 
 export function PlaylistsView({
@@ -945,6 +1013,7 @@ export function PlaylistsView({
   onOpenPlaylist,
   onDeletePlaylist,
   onPlayAll,
+  onOpenAddMusic,
 }: PlaylistsViewProps) {
   const [name, setName] = useState('');
 
@@ -967,22 +1036,34 @@ export function PlaylistsView({
           </p>
         </div>
 
-        <form onSubmit={handleCreate} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="New playlist name..."
-            className="h-9 px-3 rounded-lg bg-[var(--sm-surface)] border border-[var(--sm-border)] text-xs text-[var(--sm-text)] placeholder:text-[var(--sm-text-muted)] focus:outline-none focus:border-[var(--sm-accent)]"
-          />
-          <button
-            type="submit"
-            className="h-9 px-3.5 rounded-lg bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90"
-          >
-            <Plus size={14} />
-            <span>Create</span>
-          </button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenAddMusic && (
+            <button
+              type="button"
+              onClick={onOpenAddMusic}
+              className="h-9 px-3.5 rounded-lg border border-[var(--sm-border)] bg-[var(--sm-surface)] text-xs font-semibold text-[var(--sm-text)] hover:border-[var(--sm-accent)] inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus size={14} />
+              <span>Add Music</span>
+            </button>
+          )}
+          <form onSubmit={handleCreate} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="New playlist name..."
+              className="h-9 px-3 rounded-lg bg-[var(--sm-surface)] border border-[var(--sm-border)] text-xs text-[var(--sm-text)] placeholder:text-[var(--sm-text-muted)] focus:outline-none focus:border-[var(--sm-accent)]"
+            />
+            <button
+              type="submit"
+              className="h-9 px-3.5 rounded-lg bg-[var(--sm-accent)] text-[var(--sm-on-accent)] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap hover:opacity-90"
+            >
+              <Plus size={14} />
+              <span>Create</span>
+            </button>
+          </form>
+        </div>
       </div>
 
       {playlists.length === 0 ? (
@@ -1075,6 +1156,7 @@ interface CustomPlaylistViewProps {
   resolvingVideoTrackId?: string | null;
   onRemoveTrack: (playlistId: string, trackId: string) => void;
   onDeletePlaylist: (playlistId: string) => void;
+  onOpenAddMusic?: (playlistId: string) => void;
 }
 
 export function CustomPlaylistView({
@@ -1083,6 +1165,7 @@ export function CustomPlaylistView({
   onPlayAll,
   onRemoveTrack,
   onDeletePlaylist,
+  onOpenAddMusic,
   ...tableProps
 }: CustomPlaylistViewProps) {
   return (
@@ -1097,6 +1180,16 @@ export function CustomPlaylistView({
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenAddMusic && (
+            <button
+              type="button"
+              onClick={() => onOpenAddMusic(playlist.id)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--sm-border)] bg-[var(--sm-surface)] text-xs font-semibold text-[var(--sm-text)] hover:border-[var(--sm-accent)]"
+            >
+              <Plus size={13} />
+              <span>Add Music</span>
+            </button>
+          )}
           {tracks.length > 0 && (
             <>
               <button

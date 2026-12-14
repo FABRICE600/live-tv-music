@@ -35,8 +35,10 @@ interface SidebarProps {
   onNavigate: (view: AppView) => void;
   userPlaylists: UserPlaylist[];
   likedCount: number;
+  addedCount: number;
   historyCount: number;
   onCreatePlaylist: (name: string) => void;
+  onOpenAddMusic: () => void;
   surfaceMode: SurfaceMode;
   accentMode: AccentMode;
   onChangeSurface: (mode: SurfaceMode) => void;
@@ -55,8 +57,10 @@ export function Sidebar({
   onNavigate,
   userPlaylists,
   likedCount,
+  addedCount,
   historyCount,
   onCreatePlaylist,
+  onOpenAddMusic,
   surfaceMode,
   accentMode,
   onChangeSurface,
@@ -425,6 +429,35 @@ export function Sidebar({
             </span>
             <span className="font-mono tabular-nums text-xs opacity-75">{historyCount}</span>
           </button>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onNavigate({ type: 'added_music' });
+                onCloseMobile();
+              }}
+              className={`${navItemClass(activeView.type === 'added_music')} flex-1 min-w-0`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Music2 size={16} className="shrink-0" />
+                <span className="truncate">Added Music</span>
+              </span>
+              <span className="font-mono tabular-nums text-xs opacity-75">{addedCount}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenAddMusic();
+                onCloseMobile();
+              }}
+              title="Add Music"
+              aria-label="Add Music"
+              className="p-2 rounded-xl border border-[var(--sm-border)] bg-[var(--sm-bg)] text-[var(--sm-text-sec)] hover:text-[var(--sm-accent-text)] hover:border-[var(--sm-accent)] shrink-0 transition-colors"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
 
           <button
             type="button"

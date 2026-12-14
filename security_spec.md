@@ -4,8 +4,8 @@
 1. **Default-Deny Catch-All**: No unmodeled collection or path may ever be read or written (`match /{document=**} { allow read, write: if false; }`).
 2. **PII Isolation**: User emails live exclusively under `/users/{userId}/private/info` and are strictly restricted to the verified owner (`request.auth.uid == userId && request.auth.token.email_verified == true`). Public profiles at `/users/{userId}` never store PII.
 3. **Owner Identity & Verified Email**: Every create/update/delete enforces `request.auth != null && request.auth.token.email_verified == true`, `incoming().ownerUid == request.auth.uid`, and immutability of `ownerUid` and `createdAt` on update.
-4. **Master Gate**: Subcollections `/users/{userId}/private/*`, `/users/{userId}/library/*`, and `/users/{userId}/playlists/{playlistId}` verify the parent `/users/{userId}` document exists (`exists(...)`) and check path `userId == request.auth.uid`.
-5. **Bounded Arrays & Strict String Sizes**: All strings check `.size()`, IDs match `^[a-zA-Z0-9_\\-]+$`, `likedIds.size() <= 200`, `pinnedMatchIds.size() <= 50`, `trackIds.size() <= 200`.
+4. **Master Gate**: Subcollections `/users/{userId}/private/*`, `/users/{userId}/library/*`, `/users/{userId}/playlists/{playlistId}`, and `/users/{userId}/customTracks/{trackId}` verify the parent `/users/{userId}` document exists (`exists(...)`) and check path `userId == request.auth.uid`.
+5. **Bounded Arrays & Strict String Sizes**: All strings check `.size()`, IDs match `^[a-zA-Z0-9_\\-]+$`, `likedIds.size() <= 200`, `pinnedMatchIds.size() <= 50`, `trackIds.size() <= 200`, `customTracks` fields enforce strict max lengths (`title <= 160`, `artist <= 120`, `audioUrl <= 1000`, `durationSec` in `0..86400`).
 6. **Temporal Integrity**: `createdAt == request.time` on create; `updatedAt == request.time` on create and update.
 7. **Immutable Leaderboard Entries**: `/stageScores/{scoreId}` allows authenticated create with bounded score/combo/accuracy values and disallows client updates (`allow update: if false;`).
 
