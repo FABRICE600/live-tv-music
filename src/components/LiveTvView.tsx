@@ -187,6 +187,7 @@ interface LiveTvViewProps {
   initialQuery?: string;
   initialCountry?: string;
   initialCategory?: string;
+  initialNetwork?: 'StarTimes';
   activeChannel: TvChannel | null;
   useProxyRelay: boolean;
   onSelectChannel: (channel: TvChannel) => void;
@@ -220,6 +221,7 @@ export function LiveTvView({
   initialQuery = '',
   initialCountry,
   initialCategory,
+  initialNetwork,
   activeChannel,
   useProxyRelay,
   onSelectChannel,
@@ -234,6 +236,9 @@ export function LiveTvView({
   const [query, setQuery] = useState(initialQuery);
   const [country, setCountry] = useState(initialCountry || 'ALL');
   const [category, setCategory] = useState(initialCategory || 'all');
+  const [networkFilter, setNetworkFilter] = useState<'ALL' | 'StarTimes'>(
+    initialNetwork || 'ALL',
+  );
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [liveMatches, setLiveMatches] = useState<LiveMatchItem[]>([]);
@@ -241,11 +246,17 @@ export function LiveTvView({
   const [rwandaChannels, setRwandaChannels] = useState<TvChannel[]>(
     () => QUICK_FEATURED_CHANNELS.filter((c) => c.countryCode === 'RW'),
   );
+  const [starTimesChannels, setStarTimesChannels] = useState<TvChannel[]>([]);
+  const [starTimesTab, setStarTimesTab] = useState<
+    'all' | 'hls' | 'sports' | 'novela' | 'movies' | 'africa' | 'family'
+  >('all');
   const [epgData, setEpgData] = useState<TvEpgResponse | null>(null);
   const [epgLoading, setEpgLoading] = useState(false);
   const [epgOpen, setEpgOpen] = useState(false);
   const [epgTab, setEpgTab] = useState<'channel' | 'lineup'>('channel');
-  const [epgRegionFilter, setEpgRegionFilter] = useState<'ALL' | 'RW' | 'INTL'>('ALL');
+  const [epgRegionFilter, setEpgRegionFilter] = useState<'ALL' | 'RW' | 'STARTIMES' | 'INTL'>(
+    'ALL',
+  );
 
   const [channels, setChannels] = useState<TvChannel[]>([]);
   const [countries, setCountries] = useState<TvCountryOption[]>([]);
@@ -284,6 +295,17 @@ export function LiveTvView({
   }, [initialCategory]);
 
   useEffect(() => {
+    if (initialNetwork) {
+      setNetworkFilter(initialNetwork);
+      setCountry('ALL');
+      setCategory('all');
+      setFavoritesOnly(false);
+    } else {
+      setNetworkFilter('ALL');
+    }
+  }, [initialNetwork]);
+
+  useEffect(() => {
     localStorage.setItem('soundmark_tv_favorites', JSON.stringify(favoriteIds));
   }, [favoriteIds]);
 
@@ -306,6 +328,22 @@ export function LiveTvView({
     };
   }, [initialCountry]);
 
+  useEffect(() => {
+    let active = true;
+    fetch('/api/tv/startimes')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.channels) && data.channels.length > 0) {
+          setStarTimesChannels(data.channels);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const fetchChannels = useCallback(
     async (nextOffset = 0, append = false, batchLimit = 96) => {
       if (append) setLoadingMore(true);
@@ -319,6 +357,7 @@ export function LiveTvView({
           limit: String(batchLimit),
           offset: String(nextOffset),
         });
+        if (networkFilter !== 'ALL') params.set('network', networkFilter);
         if (verifiedOnly) params.set('verified', '1');
         const res = await fetch(`/api/tv/channels?${params.toString()}`);
         const data = await res.json();
@@ -345,12 +384,12 @@ export function LiveTvView({
         setLoadingMore(false);
       }
     },
-    [query, country, category, verifiedOnly],
+    [query, country, category, networkFilter, verifiedOnly],
   );
 
   useEffect(() => {
     fetchChannels(0, false);
-  }, [country, category, verifiedOnly, initialQuery]);
+  }, [country, category, networkFilter, verifiedOnly, initialQuery]);
 
   // Automatically start live TV video playback on first visit so video is immediately visible
   useEffect(() => {
@@ -452,10 +491,55 @@ export function LiveTvView({
     [channels, onSelectChannel, rwandaChannels, sportsChannels],
   );
 
+  const visibleStarTimesChannels = useMemo(() => {
+    if (starTimesTab === 'all') return starTimesChannels;
+    if (starTimesTab === 'hls') return starTimesChannels.filter((c) => Boolean(c.streamUrl));
+    if (starTimesTab === 'sports') {
+      return starTimesChannels.filter((c) =>
+        c.categories.some((cat) => cat.toLowerCase() === 'sports'),
+      );
+    }
+    if (starTimesTab === 'novela') {
+      return starTimesChannels.filter(
+        (c) =>
+          c.categories.some((cat) => cat.toLowerCase() === 'series') ||
+          /novela|drama/i.test(c.name),
+      );
+    }
+    if (starTimesTab === 'movies') {
+      return starTimesChannels.filter(
+        (c) =>
+          c.categories.some((cat) => cat.toLowerCase() === 'movies') ||
+          /movie|kungfu|nollywood|bollywood|zone|rise|lollywood/i.test(c.name),
+      );
+    }
+    if (starTimesTab === 'africa') {
+      return starTimesChannels.filter(
+        (c) =>
+          ['RW', 'UG', 'KE', 'BI', 'NG', 'ZA', 'CD'].includes(c.countryCode) ||
+          /africanews|bongo|swahili|rembo|naija|yoruba|dadin|adepa/i.test(c.name),
+      );
+    }
+    return starTimesChannels.filter((c) =>
+      c.categories.some((cat) =>
+        ['kids', 'animation', 'music', 'religious', 'education'].includes(cat.toLowerCase()),
+      ),
+    );
+  }, [starTimesChannels, starTimesTab]);
+
   const visibleEpgGuides = useMemo(() => {
     const list = epgData?.guides || [];
     if (epgRegionFilter === 'RW') {
-      return list.filter((g) => g.countryCode === 'RW');
+      return list.filter((g) => g.countryCode === 'RW' && !g.channelId.endsWith('.cn'));
+    }
+    if (epgRegionFilter === 'STARTIMES') {
+      return list.filter(
+        (g) =>
+          g.channelId.startsWith('ST') ||
+          /startimes|magic|ganza|rwandatv|kc2|isibo|tv1|tv10|btn|isango|africanews/i.test(
+            g.channelName + ' ' + g.channelId,
+          ),
+      );
     }
     if (epgRegionFilter === 'INTL') {
       return list.filter((g) => g.countryCode !== 'RW');
@@ -574,6 +658,22 @@ export function LiveTvView({
             }`}
           >
             <span>🇷🇼 Rwanda TV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNetworkFilter((n) => (n === 'StarTimes' ? 'ALL' : 'StarTimes'));
+              setCountry('ALL');
+              setCategory('all');
+              setFavoritesOnly(false);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+              networkFilter === 'StarTimes'
+                ? 'border-[var(--sm-accent)] bg-[var(--sm-accent-soft)] text-[var(--sm-accent-text)] font-semibold'
+                : 'border-[var(--sm-border)] bg-[var(--sm-surface)] text-[var(--sm-text-sec)] hover:text-[var(--sm-text)]'
+            }`}
+          >
+            <span>⭐ StarTimes TV ({starTimesChannels.length || '60+'})</span>
           </button>
           <button
             type="button"
@@ -812,7 +912,7 @@ export function LiveTvView({
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-xs">
-                        {(['ALL', 'RW', 'INTL'] as const).map((region) => (
+                        {(['ALL', 'RW', 'STARTIMES', 'INTL'] as const).map((region) => (
                           <button
                             key={region}
                             type="button"
@@ -827,7 +927,9 @@ export function LiveTvView({
                               ? 'All Channels'
                               : region === 'RW'
                                 ? '🇷🇼 Rwanda TV'
-                                : '🌍 International'}
+                                : region === 'STARTIMES'
+                                  ? '⭐ StarTimes'
+                                  : '🌍 International'}
                           </button>
                         ))}
                       </div>
@@ -1224,6 +1326,122 @@ export function LiveTvView({
                     <div className="flex items-center gap-1 text-[10px] font-mono text-[#15803D] dark:text-emerald-400">
                       <Radio size={9} />
                       <span>{isSelected ? 'ON AIR' : 'LIVE'} · {ch.categories[0] || 'tv'}</span>
+                    </div>
+                    <div className="text-xs font-semibold text-[var(--sm-text)] truncate">
+                      {ch.name}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Dedicated StarTimes Full Bouquet (All Live ST, Rwanda & Africa Channels) */}
+      {starTimesChannels.length > 0 && (
+        <section className="space-y-3.5 border border-[var(--sm-border)] rounded-2xl bg-[var(--sm-surface)] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="text-base">
+                ⭐
+              </span>
+              <div>
+                <h2 className="font-display text-base font-bold text-[var(--sm-text)]">
+                  StarTimes Live TV Bouquet ({starTimesChannels.length} Channels)
+                </h2>
+                <p className="text-[11px] text-[var(--sm-text-sec)]">
+                  All StarTimes channels: MagicSport TV, ST World Football, ST Sports Premium/Arena/Life/Focus, ST Novela E+/F+, ST Movies+, ST Kungfu, ST Zone, ST Kids, Ganza TV, Rwanda TV &amp; East Africa live relays
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setNetworkFilter((n) => (n === 'StarTimes' ? 'ALL' : 'StarTimes'));
+                  setCountry('ALL');
+                  setCategory('all');
+                  setFavoritesOnly(false);
+                }}
+                className="text-xs font-medium text-[var(--sm-accent-text)] hover:underline whitespace-nowrap"
+              >
+                {networkFilter === 'StarTimes'
+                  ? 'Show All World Channels'
+                  : 'Filter Main Grid to StarTimes'}
+              </button>
+              <a
+                href="https://m.startimestv.com/browser/live"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--sm-border)] text-[11px] font-medium text-[var(--sm-text-sec)] hover:text-[var(--sm-text)]"
+              >
+                <span>StarTimes ON</span>
+                <ExternalLink size={11} />
+              </a>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', `All StarTimes (${starTimesChannels.length})`],
+                ['hls', 'Direct Live HLS'],
+                ['sports', 'ST Sports & Football'],
+                ['novela', 'ST Novela & Drama'],
+                ['movies', 'ST Movies, Kungfu & Zone'],
+                ['africa', 'Rwanda & Africa'],
+                ['family', 'Kids, Music & Gospel'],
+              ] as const
+            ).map(([tabId, label]) => (
+              <button
+                key={tabId}
+                type="button"
+                onClick={() => setStarTimesTab(tabId)}
+                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
+                  starTimesTab === tabId
+                    ? 'border-[var(--sm-accent)] bg-[var(--sm-accent)] text-[var(--sm-on-accent)] font-semibold'
+                    : 'border-[var(--sm-border)] bg-[var(--sm-bg)] text-[var(--sm-text-sec)] hover:text-[var(--sm-text)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+            {visibleStarTimesChannels.map((ch) => {
+              const isSelected = activeChannel?.id === ch.id;
+              return (
+                <button
+                  key={`st-${ch.id}`}
+                  type="button"
+                  onClick={() => {
+                    userStoppedRef.current = false;
+                    onSelectChannel(ch);
+                  }}
+                  className={`text-left p-2.5 rounded-xl border transition-colors flex items-center gap-2.5 ${
+                    isSelected
+                      ? 'border-[var(--sm-accent)] bg-[var(--sm-accent-soft)]'
+                      : 'border-[var(--sm-border)] bg-[var(--sm-bg)]/70 hover:border-[var(--sm-accent)]'
+                  }`}
+                >
+                  <div className="w-9 h-9 shrink-0 rounded-lg overflow-hidden border border-[var(--sm-border)] bg-[var(--sm-surface)]">
+                    <CoverArtwork
+                      src={ch.logoUrl}
+                      alt={ch.name}
+                      className="w-full h-full object-contain p-0.5"
+                      roundedClassName="rounded-none"
+                      sizeIcon={14}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1 text-[10px] font-mono text-[#15803D] dark:text-emerald-400">
+                      <Radio size={9} />
+                      <span className="truncate">
+                        {isSelected ? 'ON AIR' : ch.streamUrl ? 'LIVE HLS' : 'STARTIMES'} ·{' '}
+                        {ch.categories[0] || 'tv'}
+                      </span>
                     </div>
                     <div className="text-xs font-semibold text-[var(--sm-text)] truncate">
                       {ch.name}

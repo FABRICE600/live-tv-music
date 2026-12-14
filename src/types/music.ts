@@ -139,6 +139,7 @@ export interface TvChannel {
   embedUrl?: string;
   quality: string;
   website?: string;
+  network?: string;
 }
 
 export interface TvCountryOption {
@@ -230,7 +231,7 @@ export type AppView =
   | { type: 'rwanda' }
   | { type: 'artist_profile'; artistId: string; artistName?: string }
   | { type: 'videos' }
-  | { type: 'tv'; initialCountry?: string; initialCategory?: string }
+  | { type: 'tv'; initialCountry?: string; initialCategory?: string; initialNetwork?: 'StarTimes' }
   | { type: 'matches' }
   | { type: 'listening_room' }
   | { type: 'ai_studio'; initialTab?: 'music' | 'image' | 'video' | 'transcribe' }

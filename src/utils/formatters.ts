@@ -64,11 +64,22 @@ export const EQ_BANDS = [
 
 export const EQ_PRESETS: Record<string, [number, number, number, number, number]> = {
   'Flat Reference': [0, 0, 0, 0, 0],
+  Electronic: [5, 2, -1.5, 3, 4.5],
+  Acoustic: [1.5, 3, 2, 2.5, 2],
+  Vocal: [-2, -1, 3, 5, 2.5],
+  'Deep Bass': [7.5, 4.5, -1, 0.5, 1.5],
   'Warm Vinyl': [3.5, 2.5, -0.5, -1.5, -2],
-  'Club Sub-Bass': [6, 3.5, -1, 1.5, 2.5],
-  'Vocal Presence': [-2, -1, 2.5, 4.5, 2],
   'Late Night': [2, 1, 0, -2.5, -3.5],
 };
+
+export const EQ_QUICK_GENRE_PRESETS = [
+  { id: 'Electronic', label: 'Electronic', detail: 'Punchy sub · Synth air' },
+  { id: 'Acoustic', label: 'Acoustic', detail: 'Warm wood · String detail' },
+  { id: 'Vocal', label: 'Vocal', detail: 'Mid clarity · Lead lift' },
+  { id: 'Deep Bass', label: 'Deep Bass', detail: '+7.5 dB sub · Low weight' },
+] as const;
+
+export const EQ_REFERENCE_PRESETS = ['Flat Reference', 'Warm Vinyl', 'Late Night'] as const;
 
 export const DEFAULT_EQ: EqSettings = {
   enabled: true,

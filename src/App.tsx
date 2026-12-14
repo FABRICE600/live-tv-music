@@ -2256,6 +2256,7 @@ export default function App() {
                   initialQuery={tvSearchQuery}
                   initialCountry={activeView.initialCountry}
                   initialCategory={activeView.initialCategory}
+                  initialNetwork={activeView.initialNetwork}
                   activeChannel={activeTvChannel}
                   useProxyRelay={tvUseProxyRelay}
                   onSelectChannel={handleSelectTvChannel}

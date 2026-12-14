@@ -14,9 +14,20 @@ import {
   Film,
   Box,
   Waves,
+  Zap,
+  Music,
+  Mic,
+  Volume2,
 } from 'lucide-react';
 import type { EqSettings, MusicTrack, StageVisualizationStyle } from '../types/music';
-import { DEFAULT_EQ, EQ_BANDS, EQ_PRESETS, formatDuration } from '../utils/formatters';
+import {
+  DEFAULT_EQ,
+  EQ_BANDS,
+  EQ_PRESETS,
+  EQ_QUICK_GENRE_PRESETS,
+  EQ_REFERENCE_PRESETS,
+  formatDuration,
+} from '../utils/formatters';
 import { CoverArtwork } from './CoverArtwork';
 import { SpectrumVisualizer } from './SpectrumVisualizer';
 
@@ -193,6 +204,37 @@ export function ListeningRoomView({
       preset: name,
       bands: [...presetBands] as [number, number, number, number, number],
     });
+  };
+
+  const toggleQuickPreset = (name: string) => {
+    if (eqSettings.enabled && eqSettings.preset === name) {
+      applyPreset('Flat Reference');
+      return;
+    }
+    applyPreset(name);
+  };
+
+  const getMiniBarHeightClass = (db: number) => {
+    if (db >= 6) return 'h-4';
+    if (db >= 3.5) return 'h-3.5';
+    if (db >= 1.5) return 'h-3';
+    if (db >= -0.5) return 'h-2';
+    if (db >= -2) return 'h-1.5';
+    return 'h-1';
+  };
+
+  const renderQuickPresetIcon = (id: string) => {
+    switch (id) {
+      case 'Electronic':
+        return <Zap size={13} />;
+      case 'Acoustic':
+        return <Music size={13} />;
+      case 'Vocal':
+        return <Mic size={13} />;
+      case 'Deep Bass':
+      default:
+        return <Volume2 size={13} />;
+    }
   };
 
   return (
@@ -437,21 +479,27 @@ export function ListeningRoomView({
           <div className="border border-[var(--sm-border)] rounded-2xl bg-[var(--sm-surface-glass)] backdrop-blur-md p-5 space-y-5 flex-1">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold text-[var(--sm-text)]">
-                  5-Band Parametric Equalizer
-                </h3>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[var(--sm-text)]">
+                    5-Band Parametric Equalizer
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-md bg-[var(--sm-muted)] font-mono text-[11px] font-medium text-[var(--sm-accent-text)]">
+                    {eqSettings.enabled ? eqSettings.preset : 'Bypassed'}
+                  </span>
+                </div>
                 <p className="text-xs text-[var(--sm-text-muted)]">
                   Adjust hardware frequency gain from -12 dB to +12 dB
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[var(--sm-muted)]">
-                {Object.keys(EQ_PRESETS).map((presetName) => (
+                {EQ_REFERENCE_PRESETS.map((presetName) => (
                   <button
                     key={presetName}
                     type="button"
+                    aria-pressed={eqSettings.enabled && eqSettings.preset === presetName}
                     onClick={() => applyPreset(presetName)}
                     className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
-                      eqSettings.preset === presetName
+                      eqSettings.enabled && eqSettings.preset === presetName
                         ? 'bg-[var(--sm-surface)] text-[var(--sm-text)] shadow-xs'
                         : 'text-[var(--sm-text-sec)] hover:text-[var(--sm-text)]'
                     }`}
@@ -459,6 +507,74 @@ export function ListeningRoomView({
                     {presetName}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Quick-Toggle Genre Presets */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sm-text-muted)]">
+                  Quick Genre Presets
+                </span>
+                <span className="text-[11px] text-[var(--sm-text-muted)]">
+                  Click active preset to reset flat
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {EQ_QUICK_GENRE_PRESETS.map((preset) => {
+                  const isActive = eqSettings.enabled && eqSettings.preset === preset.id;
+                  const curve = EQ_PRESETS[preset.id] || DEFAULT_EQ.bands;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => toggleQuickPreset(preset.id)}
+                      className={`group flex flex-col justify-between gap-2.5 p-3 rounded-xl border text-left transition-colors ${
+                        isActive
+                          ? 'border-[var(--sm-accent)] bg-[var(--sm-accent-soft)]'
+                          : 'border-[var(--sm-border)] bg-[var(--sm-bg)] hover:border-[var(--sm-accent)]/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 w-full">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                            isActive ? 'text-[var(--sm-accent-text)]' : 'text-[var(--sm-text)]'
+                          }`}
+                        >
+                          <span
+                            className={
+                              isActive
+                                ? 'text-[var(--sm-accent-text)]'
+                                : 'text-[var(--sm-text-muted)] group-hover:text-[var(--sm-text)]'
+                            }
+                          >
+                            {renderQuickPresetIcon(preset.id)}
+                          </span>
+                          <span>{preset.label}</span>
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="flex items-end gap-0.5 h-4 shrink-0"
+                        >
+                          {curve.map((db, barIdx) => (
+                            <span
+                              key={barIdx}
+                              className={`w-1 rounded-xs transition-colors ${getMiniBarHeightClass(db)} ${
+                                isActive
+                                  ? 'bg-[var(--sm-accent)]'
+                                  : 'bg-[var(--sm-text-muted)]/40 group-hover:bg-[var(--sm-text-sec)]'
+                              }`}
+                            />
+                          ))}
+                        </span>
+                      </div>
+                      <span className="text-[11px] leading-tight text-[var(--sm-text-muted)]">
+                        {isActive ? 'Active · Tap to flatten' : preset.detail}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

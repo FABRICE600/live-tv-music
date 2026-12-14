@@ -214,7 +214,11 @@ export function Sidebar({
               onNavigate({ type: 'tv' });
               onCloseMobile();
             }}
-            className={navItemClass(activeView.type === 'tv' && activeView.initialCountry !== 'RW')}
+            className={navItemClass(
+              activeView.type === 'tv' &&
+                activeView.initialCountry !== 'RW' &&
+                activeView.initialNetwork !== 'StarTimes',
+            )}
           >
             <span className="flex items-center gap-2.5">
               <Tv size={16} />
@@ -235,6 +239,23 @@ export function Sidebar({
               <span>Rwanda TV Live</span>
             </span>
             <span className="text-[11px] font-mono opacity-80">RW</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate({ type: 'tv', initialNetwork: 'StarTimes' });
+              onCloseMobile();
+            }}
+            className={navItemClass(
+              activeView.type === 'tv' && activeView.initialNetwork === 'StarTimes',
+            )}
+          >
+            <span className="flex items-center gap-2.5">
+              <Tv size={16} />
+              <span>StarTimes TV</span>
+            </span>
+            <span className="text-[11px] font-mono opacity-80">ST</span>
           </button>
 
           <button
